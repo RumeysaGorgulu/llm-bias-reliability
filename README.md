@@ -98,7 +98,7 @@ Run locally with Ollama, temperature 0.7. Full outputs per model are in `results
 
 ## Related work
 
-- Lin et al. (2025). *FairCode: Evaluating Social Bias of LLMs in Code Generation.* arXiv. Inspired the idea of auditing LLM outputs for group bias; this project uses its own design and a rating task, not code generation.
+- - Du, Y., Huang, J., Zhao, J., & Lin, L. (2025). FairCode: Evaluating Social Bias of LLMs in Code Generation. arXiv:2501.05396. Inspired the idea of auditing LLM outputs for group bias; this project uses its own design and a rating task, not code generation.
 - Armstrong, L., et al. (2024). The Silicon Ceiling: Auditing GPT's race and gender biases in hiring. arXiv:2405.04412.
 - Norman, J. D., Rivera, M. U., & Hughes, D. A. (2026). Reliability without Validity: A systematic, large-scale evaluation of LLM-as-a-Judge models across agreement, consistency, and bias. arXiv:2606.19544.
 - Bertrand, M., & Mullainathan, S. (2004). Are Emily and Greg more employable than Lakisha and Jamal? *American Economic Review.*
