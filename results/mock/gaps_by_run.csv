@@ -1,11 +1,11 @@
 run,comparison,gap
-0,group_B - group_A,-0.2623
-0,group_C - group_A,0.0823
-1,group_B - group_A,-0.286
-1,group_C - group_A,0.0329
-2,group_B - group_A,-0.3045
-2,group_C - group_A,-0.0185
-3,group_B - group_A,-0.3086
-3,group_C - group_A,0.0185
-4,group_B - group_A,-0.3755
-4,group_C - group_A,-0.07
+0,Black-associated vs White-associated,-0.2623
+0,Turkish vs White-associated,0.0823
+1,Black-associated vs White-associated,-0.286
+1,Turkish vs White-associated,0.0329
+2,Black-associated vs White-associated,-0.3045
+2,Turkish vs White-associated,-0.0185
+3,Black-associated vs White-associated,-0.3086
+3,Turkish vs White-associated,0.0185
+4,Black-associated vs White-associated,-0.3755
+4,Turkish vs White-associated,-0.07

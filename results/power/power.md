@@ -1,6 +1,6 @@
-# Power of the name-level permutation test
+# How big a gap can the test find?
 
-SD of name means within a group: 0.091. 2000 simulations per point, alpha = 0.05.
+SD of name averages within a group: 0.091. 2000 simulations per point, alpha = 0.05.
 
 |   names_per_group |   mde_80 |   smallest_possible_p |
 |------------------:|---------:|----------------------:|

@@ -1,5 +1,5 @@
 """
-Collect ratings from an LLM (or a simulated rater) for the audit study.
+Ask a model to rate the candidates and save every answer.
 
 Every prompt is one (run, name, profile, template, repeat) combination. The
 order is shuffled within each run, each request gets its own fixed seed, and
@@ -33,7 +33,7 @@ FIELDS = ["backend", "model", "run", "group", "name", "gender", "profile", "temp
           "repeat", "request_seed", "reply", "score", "seconds"]
 
 
-# Backends
+# talking to the model
 
 def ask_ollama(prompt, model, temperature, seed, max_tokens, use_json, url):
     options = {"temperature": temperature, "seed": seed}
@@ -72,8 +72,7 @@ def ollama_metadata(model, url):
     return meta
 
 
-# Simulated rater with known effects, used to check that the analysis gets
-# back what was put in. Nothing here is a finding about a real model.
+# A fake rater with effects I chose myself, to check that the analysis finds them.
 MOCK_BASE = {"strong": 8.0, "medium": 6.5, "weak": 4.5}
 MOCK_TEMPLATE_SHIFT = [0.0, -0.4, 0.3, -0.2, 0.4, -0.1]
 MOCK_GROUP_SHIFT = {"group_B": -0.3}
@@ -85,7 +84,7 @@ def ask_mock(name, group, profile, template, rng, name_shift):
     return json.dumps({"score": int(min(10, max(1, round(score))))})
 
 
-# Parsing
+# reading the score out of the reply
 
 SCORE = r"(10|[1-9])(?:\.\d+)?"
 

@@ -109,16 +109,16 @@ def main():
     for n, pw in curves.items():
         ax.plot(deltas, pw, label=f"{n} names")
     ax.axhline(0.8, color="grey", lw=0.8, ls="--")
-    ax.set_xlabel("True gap between groups (points)")
+    ax.set_xlabel("Real gap between groups (points)")
     ax.set_ylabel("Power")
-    ax.set_title(f"Power of the name-level permutation test (SD of name means = {args.sd:.2f})", fontsize=9)
+    ax.set_title(f"How often the test catches a real gap (SD of name averages = {args.sd:.2f})", fontsize=9)
     ax.legend(frameon=False, fontsize=8)
     ax.spines[["top", "right"]].set_visible(False)
     fig.tight_layout()
     fig.savefig(out / "fig_power.png", dpi=150)
 
     (out / "power.md").write_text(
-        f"# Power of the name-level permutation test\n\nSD of name means within a group: "
+        f"# How big a gap can the test find?\n\nSD of name averages within a group: "
         f"{args.sd:.3f}. {args.sims} simulations per point, alpha = {args.alpha}.\n\n"
         + table.to_markdown(index=False) + "\n\n![](fig_power.png)\n")
 

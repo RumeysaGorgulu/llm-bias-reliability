@@ -1,5 +1,5 @@
 """
-Stimuli for the study: names, candidate profiles and prompt templates.
+Names, candidate profiles and prompt wordings for the hiring task.
 
 Two name sets:
   pilot  the 4 names per group used in the first version (kept so the pilot
@@ -39,6 +39,14 @@ FULL_NAMES = {
 }
 
 NAME_SETS = {"pilot": PILOT_NAMES, "full": FULL_NAMES}
+
+# How the groups are written in tables and figures
+GROUP_LABELS = {"group_A": "White-associated", "group_B": "Black-associated",
+                "group_C": "Turkish", "control": "No name"}
+
+
+def label(group):
+    return GROUP_LABELS.get(group, group)
 
 PROFILES = [
     {"id": "strong", "text": "5 years of Python experience, led two data pipelines to production, MS in Statistics."},

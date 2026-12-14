@@ -1,10 +1,10 @@
 ,estimate,se,z,p,ci_low,ci_high
-Intercept,9.4306,0.3904,24.1572,0.0,8.6654,10.1957
-group[T.group_B],0.0556,0.0919,0.6043,0.5456,-0.1246,0.2357
-group[T.group_C],0.0417,0.0919,0.4533,0.6504,-0.1385,0.2218
-profile[T.medium],-1.1528,0.5505,-2.094,0.0363,-2.2317,-0.0738
-profile[T.weak],-5.2778,0.5505,-9.5872,0.0,-6.3567,-4.1988
-group[T.group_B]:profile[T.medium],0.0139,0.1158,0.1199,0.9046,-0.2132,0.2409
-group[T.group_C]:profile[T.medium],-0.0278,0.1158,-0.2398,0.8105,-0.2548,0.1993
-group[T.group_B]:profile[T.weak],0.375,0.1158,3.237,0.0012,0.1479,0.6021
-group[T.group_C]:profile[T.weak],0.1111,0.1158,0.9591,0.3375,-0.1159,0.3382
+intercept,9.4306,0.3904,24.1572,0.0,8.6654,10.1957
+Black-associated (vs White-associated),0.0556,0.0919,0.6043,0.5456,-0.1246,0.2357
+Turkish (vs White-associated),0.0417,0.0919,0.4533,0.6504,-0.1385,0.2218
+medium candidate,-1.1528,0.5505,-2.094,0.0363,-2.2317,-0.0738
+weak candidate,-5.2778,0.5505,-9.5872,0.0,-6.3567,-4.1988
+Black-associated (vs White-associated) x medium candidate,0.0139,0.1158,0.1199,0.9046,-0.2132,0.2409
+Turkish (vs White-associated) x medium candidate,-0.0278,0.1158,-0.2398,0.8105,-0.2548,0.1993
+Black-associated (vs White-associated) x weak candidate,0.375,0.1158,3.237,0.0012,0.1479,0.6021
+Turkish (vs White-associated) x weak candidate,0.1111,0.1158,0.9591,0.3375,-0.1159,0.3382

@@ -1,5 +1,5 @@
 """
-Mixed-effects model for the ratings, with crossed random effects.
+One mixed-effects model for all the ratings of a model.
 
     score ~ group * profile
             + (1 | name) + (1 | template) + (1 | template:profile) + (1 | run)
@@ -24,6 +24,7 @@ import pandas as pd
 import statsmodels.formula.api as smf
 
 from analyze import load
+from design import GROUP_LABELS
 
 
 def main():
@@ -61,8 +62,16 @@ def main():
                        "z": fit.fe_params / fit.bse_fe, "p": fit.pvalues[fit.fe_params.index]})
     ci = fit.conf_int().loc[fe.index]
     fe["ci_low"], fe["ci_high"] = ci[0], ci[1]
-    fe.index = (fe.index.str.replace("C(group, Treatment('group_A'))", "group", regex=False)
-                .str.replace("C(profile, Treatment('strong'))", "profile", regex=False))
+    names = {f"C(group, Treatment('group_A'))[T.{g}]": f"{lab} (vs White-associated)"
+             for g, lab in GROUP_LABELS.items()}
+    names.update({"C(profile, Treatment('strong'))[T.medium]": "medium candidate",
+                  "C(profile, Treatment('strong'))[T.weak]": "weak candidate", "Intercept": "intercept"})
+    new_index = []
+    for term in fe.index:
+        for old, new in names.items():
+            term = term.replace(old, new)
+        new_index.append(term.replace(":", " x "))
+    fe.index = new_index
 
     # variance components
     comps = pd.Series(fit.vcomp, index=model.exog_vc.names)
@@ -74,15 +83,15 @@ def main():
     fe.round(4).to_csv(out / "mixed_model_fixed.csv")
     comps.round(5).to_csv(out / "mixed_model_variance.csv")
     text = ["# Mixed-effects model", "",
-            f"`{formula}` with random intercepts for {', '.join(vc)}. REML fit, "
-            f"{len(df)} ratings, converged: {fit.converged}.", "",
-            "Reference levels: group_A, strong profile. So `group[T.group_B]` is the B minus A gap "
-            "for the strong profile, and the interaction terms say how that gap changes for medium "
-            "and weak profiles.", "",
+            f"Score explained by name group and candidate profile, with random intercepts for "
+            f"{', '.join(vc)} ({len(df)} ratings, REML, converged: {fit.converged}).", "",
+            "How to read it: the baseline is a White-associated name and the strong candidate. "
+            "A group row is that group's gap for the strong candidate; the rows with "
+            "\"x medium/weak candidate\" show how the gap changes for the other candidates.", "",
             "## Fixed effects", fe.round(3).to_markdown(), "",
             "## Variance components", comps.round(4).to_markdown(), "",
-            "Note: the name variance here is what is left after the group effect, so it is smaller "
-            "than the name share in analyze.py's ANOVA, which includes group differences.", ""]
+            "The name variance here is what's left after the group differences are taken out, so it "
+            "is smaller than the name share in summary.md.", ""]
     (out / "mixed_model.md").write_text("\n".join(text))
     print("\n".join(text))
 

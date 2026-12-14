@@ -1,5 +1,5 @@
 """
-Collect essay scores from an LLM (or a simulated rater).
+Ask a model to score the essays and save every answer.
 
 Each essay is scored once with a name from every group and once with only an
 applicant ID, under each template, with repeats. Within a run, the names are
@@ -31,7 +31,7 @@ from run_eval import ask_ollama, ollama_metadata, parse_score, request_seed
 FIELDS = ["backend", "model", "run", "essay_id", "prompt_name", "human_score", "group", "name",
           "gender", "template", "repeat", "request_seed", "reply", "score", "seconds"]
 
-# Simulated rater: tracks the human score, with known template and group effects.
+# A fake rater that copies the human score plus effects I chose, to test the analysis.
 MOCK_TEMPLATE_SHIFT = [0.0, 0.3, -0.2]
 MOCK_GROUP_SHIFT = {"group_B": -0.2}
 

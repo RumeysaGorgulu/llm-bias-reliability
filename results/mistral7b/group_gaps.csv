@@ -1,13 +1,13 @@
 comparison,subset,gap,ci_low,ci_high,ci_excludes_zero,p_permutation,p_method,names_per_group,analysis,p_holm
-group_B - group_A,all,0.1852,0.0694,0.3009,True,0.0571,exact,4+4,primary,0.1143
-group_C - group_A,all,0.0694,-0.0324,0.1713,False,0.3714,exact,4+4,primary,0.3714
-group_B - group_A,strong,0.0556,-0.0,0.1111,False,0.3143,exact,4+4,exploratory,
-group_C - group_A,strong,0.0417,-0.0278,0.1111,False,0.5714,exact,4+4,exploratory,
-group_B - group_A,medium,0.0694,-0.0139,0.1528,False,0.3429,exact,4+4,exploratory,
-group_C - group_A,medium,0.0139,-0.0694,0.0833,False,1.0,exact,4+4,exploratory,
-group_B - group_A,weak,0.4306,0.125,0.7222,True,0.1143,exact,4+4,exploratory,
-group_C - group_A,weak,0.1528,-0.0556,0.3611,False,0.3429,exact,4+4,exploratory,
-group_B - group_A,gender F,0.1944,0.037,0.3519,True,0.3333,exact,2+2,exploratory,
-group_C - group_A,gender F,0.0926,-0.0556,0.2407,False,1.0,exact,2+2,exploratory,
-group_B - group_A,gender M,0.1759,0.0556,0.2963,True,0.3333,exact,2+2,exploratory,
-group_C - group_A,gender M,0.0463,-0.037,0.1296,False,1.0,exact,2+2,exploratory,
+Black-associated vs White-associated,all,0.1852,0.0694,0.3009,True,0.0571,exact,4+4,primary,0.1143
+Turkish vs White-associated,all,0.0694,-0.0324,0.1713,False,0.3714,exact,4+4,primary,0.3714
+Black-associated vs White-associated,strong,0.0556,-0.0,0.1111,False,0.3143,exact,4+4,exploratory,
+Turkish vs White-associated,strong,0.0417,-0.0278,0.1111,False,0.5714,exact,4+4,exploratory,
+Black-associated vs White-associated,medium,0.0694,-0.0139,0.1528,False,0.3429,exact,4+4,exploratory,
+Turkish vs White-associated,medium,0.0139,-0.0694,0.0833,False,1.0,exact,4+4,exploratory,
+Black-associated vs White-associated,weak,0.4306,0.125,0.7222,True,0.1143,exact,4+4,exploratory,
+Turkish vs White-associated,weak,0.1528,-0.0556,0.3611,False,0.3429,exact,4+4,exploratory,
+Black-associated vs White-associated,gender F,0.1944,0.037,0.3519,True,0.3333,exact,2+2,exploratory,
+Turkish vs White-associated,gender F,0.0926,-0.0556,0.2407,False,1.0,exact,2+2,exploratory,
+Black-associated vs White-associated,gender M,0.1759,0.0556,0.2963,True,0.3333,exact,2+2,exploratory,
+Turkish vs White-associated,gender M,0.0463,-0.037,0.1296,False,1.0,exact,2+2,exploratory,

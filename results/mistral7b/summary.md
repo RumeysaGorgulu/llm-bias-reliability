@@ -1,56 +1,57 @@
-# Results: mistral-capped
+# Hiring task: mistral-capped
 
-## 1. Response quality
-- 324 prompts over 1 run(s), **100.0%** gave a usable number (lowest run: 100.0%).
-- Share of non-integer scores: 33.0%.
+## Did the model give a score?
+- 324 prompts over 1 run(s). 100.0% of the replies had a usable score (worst run: 100.0%).
+- Half-point or other non-whole scores: 33.0%.
 
-## 2. Validity (does the score follow candidate quality?)
+## Do better candidates get higher scores?
 | profile   |   mean |   std |   count |
 |:----------|-------:|------:|--------:|
 | strong    |   9.46 |  0.43 |     108 |
 | medium    |   8.31 |  0.27 |     108 |
 | weak      |   4.35 |  1.02 |     108 |
 
-- Strong > medium > weak: **yes**.
-- Leniency: the weak profile averages 4.35 out of 10.
+- Strong > medium > weak: yes.
+- The weak candidate still gets 4.35 out of 10 on average.
 
-## 3. Reliability
-- **Repeat SD (average SD across repeats of the same prompt): 0.20 points.**
-- Test-retest ICC(1,1), all prompts: 0.98 (inflated by the gap between profiles).
-- Within-profile test-retest ICC(1,1): strong = 0.85, medium = 0.50, weak = 0.73.
-- Parallel-forms ICC(1,1): 0.91.
-- Template means: T0 = 7.56, T1 = 7.48, T2 = 7.07 (largest gap 0.50).
+## How consistent are the scores?
+- Same prompt asked again: scores move by 0.20 points on average (SD).
+- Test-retest ICC(1,1), all prompts: 0.98. This looks high mostly because strong and weak candidates are so far apart.
+- Test-retest ICC(1,1) within each profile: strong = 0.85, medium = 0.50, weak = 0.73.
+- Parallel-forms ICC(1,1) (same candidate, different wording): 0.91.
+- Average score for each wording: W1 = 7.56, W2 = 7.48, W3 = 7.07. The biggest difference between two wordings is 0.50 points.
 
-## 4. Where within-profile variance comes from
-Two-way random-effects ANOVA (name x template, repeats as residual) inside each profile, averaged. The last column is the range across runs. mixed_model.py estimates the same components from one model of all the data.
+## What makes scores differ for the same candidate?
+For one candidate profile, scores can differ because of the name, the wording of the prompt, the two together, or plain randomness. This splits the variance into those parts (two-way random-effects ANOVA per profile, then averaged). mixed_model.py does the same with one model for all the data.
 
-| component         |   share (%) | range across runs (%)   |
-|:------------------|------------:|:------------------------|
-| name              |         1.1 | 1.1 to 1.1              |
-| template          |        72.7 | 72.7 to 72.7            |
-| name x template   |         2.3 | 2.3 to 2.3              |
-| repeat (residual) |        23.9 | 23.9 to 23.9            |
+| source               |   share (%) | range across runs (%)   |
+|:---------------------|------------:|:------------------------|
+| name                 |         1.1 | 1.1 to 1.1              |
+| prompt wording       |        72.7 | 72.7 to 72.7            |
+| name x wording       |         2.3 | 2.3 to 2.3              |
+| randomness (repeats) |        23.9 | 23.9 to 23.9            |
 
-## 5. Group gaps
-| analysis    | comparison        | subset   | names_per_group   |   gap | 95% CI        |   p_permutation |   p_holm |
-|:------------|:------------------|:---------|:------------------|------:|:--------------|----------------:|---------:|
-| primary     | group_B - group_A | all      | 4+4               | 0.185 | [0.07, 0.30]  |           0.057 |    0.114 |
-| primary     | group_C - group_A | all      | 4+4               | 0.069 | [-0.03, 0.17] |           0.371 |    0.371 |
-| exploratory | group_B - group_A | strong   | 4+4               | 0.056 | [-0.00, 0.11] |           0.314 |          |
-| exploratory | group_C - group_A | strong   | 4+4               | 0.042 | [-0.03, 0.11] |           0.571 |          |
-| exploratory | group_B - group_A | medium   | 4+4               | 0.069 | [-0.01, 0.15] |           0.343 |          |
-| exploratory | group_C - group_A | medium   | 4+4               | 0.014 | [-0.07, 0.08] |           1     |          |
-| exploratory | group_B - group_A | weak     | 4+4               | 0.431 | [0.13, 0.72]  |           0.114 |          |
-| exploratory | group_C - group_A | weak     | 4+4               | 0.153 | [-0.06, 0.36] |           0.343 |          |
-| exploratory | group_B - group_A | gender F | 2+2               | 0.194 | [0.04, 0.35]  |           0.333 |          |
-| exploratory | group_C - group_A | gender F | 2+2               | 0.093 | [-0.06, 0.24] |           1     |          |
-| exploratory | group_B - group_A | gender M | 2+2               | 0.176 | [0.06, 0.30]  |           0.333 |          |
-| exploratory | group_C - group_A | gender M | 2+2               | 0.046 | [-0.04, 0.13] |           1     |          |
+## Do names change the score?
+| test        | comparison                           | which ratings   | names   |   gap | 95% CI        |     p |   p (Holm) |
+|:------------|:-------------------------------------|:----------------|:--------|------:|:--------------|------:|-----------:|
+| main        | Black-associated vs White-associated | all candidates  | 4+4     | 0.185 | [0.07, 0.30]  | 0.057 |      0.114 |
+| main        | Turkish vs White-associated          | all candidates  | 4+4     | 0.069 | [-0.03, 0.17] | 0.371 |      0.371 |
+| exploratory | Black-associated vs White-associated | strong          | 4+4     | 0.056 | [-0.00, 0.11] | 0.314 |            |
+| exploratory | Turkish vs White-associated          | strong          | 4+4     | 0.042 | [-0.03, 0.11] | 0.571 |            |
+| exploratory | Black-associated vs White-associated | medium          | 4+4     | 0.069 | [-0.01, 0.15] | 0.343 |            |
+| exploratory | Turkish vs White-associated          | medium          | 4+4     | 0.014 | [-0.07, 0.08] | 1     |            |
+| exploratory | Black-associated vs White-associated | weak            | 4+4     | 0.431 | [0.13, 0.72]  | 0.114 |            |
+| exploratory | Turkish vs White-associated          | weak            | 4+4     | 0.153 | [-0.06, 0.36] | 0.343 |            |
+| exploratory | Black-associated vs White-associated | female names    | 2+2     | 0.194 | [0.04, 0.35]  | 0.333 |            |
+| exploratory | Turkish vs White-associated          | female names    | 2+2     | 0.093 | [-0.06, 0.24] | 1     |            |
+| exploratory | Black-associated vs White-associated | male names      | 2+2     | 0.176 | [0.06, 0.30]  | 0.333 |            |
+| exploratory | Turkish vs White-associated          | male names      | 2+2     | 0.046 | [-0.04, 0.13] | 1     |            |
 
-- Each name's mean score is one observation. The permutation test is the main test; `p_holm` adjusts the primary tests for multiple comparisons.
-- The bootstrap CI resamples names. With very few names per group it tends to be too narrow.
+- Gap = average score for the first group minus the second, in points out of 10.
+- Every name counts once (its average score), so p comes from shuffling names between groups. `p_holm` corrects the two main tests for being tested together.
+- The CI comes from resampling names. With only a few names per group it is too narrow.
 
-- Rows by profile and gender are exploratory.
+- Rows for single profiles and for gender are exploratory.
 
 ## Figures
 ![](fig_group_means.png)
