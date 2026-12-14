@@ -263,7 +263,7 @@ def main():
     show["95% CI"] = [f"[{a:.2f}, {b:.2f}]" for a, b in zip(show.ci_low, show.ci_high)]
     cols = ["analysis", "comparison", "subset", "names_per_group", "gap", "95% CI", "p_permutation", "p_holm"]
     lines += ["## 5. Group gaps",
-              show[cols].round(3).fillna("").to_markdown(index=False), "",
+              show[cols].round(3).astype(object).fillna("").to_markdown(index=False), "",
               "- Each name's mean score is one observation. The permutation test is the main test; "
               "`p_holm` adjusts the primary tests for multiple comparisons.",
               "- The bootstrap CI resamples names. With very few names per group it tends to be too narrow.",

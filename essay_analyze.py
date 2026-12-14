@@ -176,7 +176,7 @@ def main():
     show = gaps.assign(ci=[f"[{a:.2f}, {b:.2f}]" for a, b in zip(gaps.ci_low, gaps.ci_high)])
     lines += ["## 4. Name bias (same essay, different name)",
               show[["analysis", "comparison", "subset", "essays", "gap", "ci", "p", "p_holm"]]
-              .round(3).fillna("").to_markdown(index=False), "",
+              .round(3).astype(object).fillna("").to_markdown(index=False), "",
               "- Each essay is its own comparison: its mean score with a group B (or C) name minus "
               "its mean score with a group A name. CIs resample essays; p is a paired sign-flip "
               "permutation test; `p_holm` corrects the two primary tests.",

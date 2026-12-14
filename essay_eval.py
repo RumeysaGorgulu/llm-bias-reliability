@@ -119,6 +119,8 @@ def main():
                                  "score": score, "seconds": round(time.time() - start, 3)})
                 if i % 50 == 0:
                     f.flush()
+                if (i + 1) % 100 == 0:
+                    print(f"  run {run + 1}: {i + 1}/{len(trials)} prompts", flush=True)
             f.flush()
             print(f"run {run + 1}/{args.runs} done")
 
