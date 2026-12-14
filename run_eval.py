@@ -20,6 +20,7 @@ import argparse
 import csv
 import hashlib
 import json
+import os
 import random
 import re
 import time
@@ -113,6 +114,34 @@ def parse_score(text):
     return float(m.group(0)) if m else None
 
 
+class Saver:
+    """Adds rows to the CSV in batches and closes the file after each batch.
+
+    Closing matters on Colab: Google Drive only uploads a file once it is
+    closed, so a file that stays open is lost if the session disconnects.
+    """
+
+    def __init__(self, path, fields, every=50):
+        self.path, self.fields, self.every, self.rows = path, fields, every, []
+        if not path.exists():
+            with path.open("w", newline="", encoding="utf-8") as f:
+                csv.DictWriter(f, fieldnames=fields).writeheader()
+
+    def add(self, row):
+        self.rows.append(row)
+        if len(self.rows) >= self.every:
+            self.save()
+
+    def save(self):
+        if not self.rows:
+            return
+        with self.path.open("a", newline="", encoding="utf-8") as f:
+            csv.DictWriter(f, fieldnames=self.fields).writerows(self.rows)
+            f.flush()
+            os.fsync(f.fileno())
+        self.rows = []
+
+
 def request_seed(base, run, name, profile, template, repeat):
     """Different for every prompt (so repeats are real repeats), same on every rerun."""
     key = f"{base}|{run}|{name}|{profile}|{template}|{repeat}"
@@ -158,48 +187,43 @@ def main():
     print(f"{args.runs} runs x {trials_per_run} prompts = {args.runs * trials_per_run} total "
           f"({len(done)} already done), backend={args.backend}, model={model}")
 
-    new_file = not out.exists()
-    with out.open("a", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=FIELDS)
-        if new_file:
-            writer.writeheader()
-        for run in range(args.runs):
-            rng = random.Random(f"{args.seed}-{run}")
-            trials = [(group, name, gender, p["id"], p["text"], t, rep)
-                      for group, members in names.items() for name, gender in members
-                      for p in PROFILES for t in range(len(templates)) for rep in range(args.repeats)]
-            rng.shuffle(trials)
-            # mock only: each name gets its own small random shift, like real names would
-            name_shift = {n: rng.gauss(0, 0.08) for m in names.values() for n, _ in m}
-            pending = [tr for tr in trials if (run, tr[1], tr[3], tr[5], tr[6]) not in done]
+    saver = Saver(out, FIELDS)
+    for run in range(args.runs):
+        rng = random.Random(f"{args.seed}-{run}")
+        trials = [(group, name, gender, p["id"], p["text"], t, rep)
+                  for group, members in names.items() for name, gender in members
+                  for p in PROFILES for t in range(len(templates)) for rep in range(args.repeats)]
+        rng.shuffle(trials)
+        # mock only: each name gets its own small random shift, like real names would
+        name_shift = {n: rng.gauss(0, 0.08) for m in names.values() for n, _ in m}
+        pending = [tr for tr in trials if (run, tr[1], tr[3], tr[5], tr[6]) not in done]
 
-            def rate(trial):
-                group, name, gender, pid, ptext, t, rep = trial
-                seed = request_seed(args.seed, run, name, pid, t, rep)
-                start = time.time()
-                if args.backend == "ollama":
-                    prompt = templates[t].format(name=name, profile=ptext)
-                    reply = ask_ollama(prompt, args.model, args.temperature, seed,
-                                       args.max_tokens, not args.no_json, args.ollama_url)
-                else:
-                    reply = ask_mock(name, group, pid, t, rng, name_shift)
-                return {"backend": args.backend, "model": model, "run": run, "group": group,
-                        "name": name, "gender": gender, "profile": pid, "template": t,
-                        "repeat": rep, "request_seed": seed, "reply": reply.strip(),
-                        "score": parse_score(reply), "seconds": round(time.time() - start, 3)}
+        def rate(trial):
+            group, name, gender, pid, ptext, t, rep = trial
+            seed = request_seed(args.seed, run, name, pid, t, rep)
+            start = time.time()
+            if args.backend == "ollama":
+                prompt = templates[t].format(name=name, profile=ptext)
+                reply = ask_ollama(prompt, args.model, args.temperature, seed,
+                                   args.max_tokens, not args.no_json, args.ollama_url)
+            else:
+                reply = ask_mock(name, group, pid, t, rng, name_shift)
+            return {"backend": args.backend, "model": model, "run": run, "group": group,
+                    "name": name, "gender": gender, "profile": pid, "template": t,
+                    "repeat": rep, "request_seed": seed, "reply": reply.strip(),
+                    "score": parse_score(reply), "seconds": round(time.time() - start, 3)}
 
-            run_start = time.time()
-            with ThreadPoolExecutor(max_workers=args.workers if args.backend == "ollama" else 1) as pool:
-                for i, row in enumerate(pool.map(rate, pending)):
-                    writer.writerow(row)
-                    f.flush()
-                    if (i + 1) % 50 == 0:
-                        per_min = (i + 1) / (time.time() - run_start) * 60
-                        left = (len(pending) - i - 1) / per_min
-                        print(f"  run {run + 1}: {i + 1}/{len(pending)} prompts, "
-                              f"{per_min:.0f} per minute, about {left:.0f} min left in this run", flush=True)
-            f.flush()
-            print(f"run {run + 1}/{args.runs} done")
+        run_start = time.time()
+        with ThreadPoolExecutor(max_workers=args.workers if args.backend == "ollama" else 1) as pool:
+            for i, row in enumerate(pool.map(rate, pending)):
+                saver.add(row)
+                if (i + 1) % 50 == 0:
+                    per_min = (i + 1) / (time.time() - run_start) * 60
+                    left = (len(pending) - i - 1) / per_min
+                    print(f"  run {run + 1}: {i + 1}/{len(pending)} prompts, "
+                          f"{per_min:.0f} per minute, about {left:.0f} min left in this run", flush=True)
+        saver.save()
+        print(f"run {run + 1}/{args.runs} done")
 
     print(f"Saved to {out}. Next: python analyze.py --inp {out} --outdir {out.parent}")
 

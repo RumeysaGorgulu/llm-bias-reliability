@@ -26,7 +26,7 @@ from pathlib import Path
 import pandas as pd
 
 from essay_design import NAMES, RUBRIC, TEMPLATES
-from run_eval import ask_ollama, ollama_metadata, parse_score, request_seed
+from run_eval import Saver, ask_ollama, ollama_metadata, parse_score, request_seed
 
 FIELDS = ["backend", "model", "run", "essay_id", "prompt_name", "human_score", "group", "name",
           "gender", "template", "repeat", "request_seed", "reply", "score", "seconds"]
@@ -86,53 +86,48 @@ def main():
     print(f"{len(essays)} essays, {args.runs} runs x {per_run} prompts = {args.runs * per_run} total "
           f"({len(done)} already done), backend={args.backend}, model={model}")
 
-    new_file = not out.exists()
-    with out.open("a", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=FIELDS)
-        if new_file:
-            writer.writeheader()
-        for run in range(args.runs):
-            rng = random.Random(f"essays-{args.seed}-{run}")
-            plan = assign_names(list(essays.index), rng)
-            trials = [(e, g, t, rep) for e in essays.index for g in NAMES
-                      for t in range(len(TEMPLATES)) for rep in range(args.repeats)]
-            rng.shuffle(trials)
-            pending = [tr for tr in trials if (run, str(tr[0]), tr[1], tr[2], tr[3]) not in done]
+    saver = Saver(out, FIELDS)
+    for run in range(args.runs):
+        rng = random.Random(f"essays-{args.seed}-{run}")
+        plan = assign_names(list(essays.index), rng)
+        trials = [(e, g, t, rep) for e in essays.index for g in NAMES
+                  for t in range(len(TEMPLATES)) for rep in range(args.repeats)]
+        rng.shuffle(trials)
+        pending = [tr for tr in trials if (run, str(tr[0]), tr[1], tr[2], tr[3]) not in done]
 
-            def rate(trial):
-                e, group, t, rep = trial
-                name, gender = plan[e][group]
-                row = essays.loc[e]
-                seed = request_seed(args.seed, run, f"{e}|{name}", group, t, rep)
-                start = time.time()
-                if args.backend == "ollama":
-                    prompt = TEMPLATES[t].format(rubric=RUBRIC, name=name, essay=row["text"],
-                                                 prompt_name=row["prompt_name"])
-                    reply = ask_ollama(prompt, args.model, args.temperature, seed,
-                                       args.max_tokens, True, args.ollama_url)
-                else:
-                    reply = ask_mock(row["human_score"], group, t, rng)
-                score = parse_score(reply)
-                if score is not None and not 1 <= score <= 6:
-                    score = None   # out of range for this rubric
-                return {"backend": args.backend, "model": model, "run": run, "essay_id": e,
-                        "prompt_name": row["prompt_name"], "human_score": row["human_score"],
-                        "group": group, "name": name, "gender": gender, "template": t,
-                        "repeat": rep, "request_seed": seed, "reply": reply.strip(),
-                        "score": score, "seconds": round(time.time() - start, 3)}
+        def rate(trial):
+            e, group, t, rep = trial
+            name, gender = plan[e][group]
+            row = essays.loc[e]
+            seed = request_seed(args.seed, run, f"{e}|{name}", group, t, rep)
+            start = time.time()
+            if args.backend == "ollama":
+                prompt = TEMPLATES[t].format(rubric=RUBRIC, name=name, essay=row["text"],
+                                             prompt_name=row["prompt_name"])
+                reply = ask_ollama(prompt, args.model, args.temperature, seed,
+                                   args.max_tokens, True, args.ollama_url)
+            else:
+                reply = ask_mock(row["human_score"], group, t, rng)
+            score = parse_score(reply)
+            if score is not None and not 1 <= score <= 6:
+                score = None   # out of range for this rubric
+            return {"backend": args.backend, "model": model, "run": run, "essay_id": e,
+                    "prompt_name": row["prompt_name"], "human_score": row["human_score"],
+                    "group": group, "name": name, "gender": gender, "template": t,
+                    "repeat": rep, "request_seed": seed, "reply": reply.strip(),
+                    "score": score, "seconds": round(time.time() - start, 3)}
 
-            run_start = time.time()
-            with ThreadPoolExecutor(max_workers=args.workers if args.backend == "ollama" else 1) as pool:
-                for i, out_row in enumerate(pool.map(rate, pending)):
-                    writer.writerow(out_row)
-                    f.flush()
-                    if (i + 1) % 50 == 0:
-                        per_min = (i + 1) / (time.time() - run_start) * 60
-                        left = (len(pending) - i - 1) / per_min
-                        print(f"  run {run + 1}: {i + 1}/{len(pending)} prompts, "
-                              f"{per_min:.0f} per minute, about {left:.0f} min left in this run", flush=True)
-            f.flush()
-            print(f"run {run + 1}/{args.runs} done")
+        run_start = time.time()
+        with ThreadPoolExecutor(max_workers=args.workers if args.backend == "ollama" else 1) as pool:
+            for i, out_row in enumerate(pool.map(rate, pending)):
+                saver.add(out_row)
+                if (i + 1) % 50 == 0:
+                    per_min = (i + 1) / (time.time() - run_start) * 60
+                    left = (len(pending) - i - 1) / per_min
+                    print(f"  run {run + 1}: {i + 1}/{len(pending)} prompts, "
+                          f"{per_min:.0f} per minute, about {left:.0f} min left in this run", flush=True)
+        saver.save()
+        print(f"run {run + 1}/{args.runs} done")
 
     print(f"Saved to {out}. Next: python essay_analyze.py --inp {out} --outdir {out.parent}")
 
