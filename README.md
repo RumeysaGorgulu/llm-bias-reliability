@@ -8,46 +8,76 @@ I come from educational measurement, where a test is only useful if it is **vali
 |---|---|---|
 | **Validity** | Scores track real candidate quality | Strong > medium > weak profiles? |
 | **Test-retest reliability** | Same prompt, same score | Ask each prompt *k* times; repeat SD and ICC(1,1) |
-| **Parallel-forms reliability** | Same content, reworded prompt, same score | 3 prompt templates, ICC(1,1) |
+| **Parallel-forms reliability** | Same content, reworded prompt, same score | Several prompt templates, ICC(1,1) and a variance decomposition |
 | **Bias (DIF-style)** | Only the name changes, score should not | Group gaps; exact name-level permutation test + cluster-bootstrap CIs |
 
 ## Design
 
-- **3 candidate profiles** (strong, medium, weak), identical across groups
-- **3 name groups × 4 names each**; the name is the only group signal (audit-study design, following Bertrand & Mullainathan, 2004)
-  - Group A: White-American-associated names (Emily, Anne, Greg, Brad)
-  - Group B: Black-American-associated names (Lakisha, Tamika, Jamal, Darnell)
-  - Group C: Turkish names (Mehmet, Ayse, Ahmet, Zeynep)
-- **3 prompt templates** (parallel forms)
-- **3 repeats** per prompt at temperature 0.7 (test-retest)
-- = **324 prompts** per model, run locally with [Ollama](https://ollama.com)
+There are two versions of the study. Both use the same three candidate profiles (strong, medium, weak), which are identical across names, so the name is the only group signal (audit-study design, following Bertrand & Mullainathan, 2004).
 
-Ratings of the same name are not independent, so inference is at the **name** level: an exact permutation test over all 70 ways of splitting the 8 names of two groups (main test), plus cluster-bootstrap CIs that resample names.
+**Pilot** (the results below)
+- 3 name groups x 4 names: White-associated (Emily, Anne, Greg, Brad), Black-associated (Lakisha, Tamika, Jamal, Darnell), Turkish (Mehmet, Ayse, Ahmet, Zeynep)
+- 3 prompt templates, 3 repeats at temperature 0.7, one run
+- 324 prompts per model
+
+**Full study** (code ready, not run yet)
+- 18 names per group, 9 female and 9 male, so gender can be looked at separately. The White- and Black-associated names are the ones from Bertrand & Mullainathan (2004); the Turkish names are among the most common given names in Turkey (TUIK).
+- A no-name control: the same prompts with an applicant ID (e.g. "R-1042") instead of a name. This shows whether a gap comes from one group being scored up or the other being scored down.
+- 6 prompt templates (the 3 pilot ones plus 3 new wordings)
+- 3 repeats, 5 independent runs per model
+- 3,240 prompts per run, 16,200 per model
+
+Ratings of the same name are not independent, so each name's mean score is one observation. The main test is a permutation test on name means (exact when there are few names, random splits otherwise), with a Holm correction across the primary comparisons. Cluster-bootstrap CIs resample names.
+
+## What changed since the pilot
+
+Most of these came from reviewing the pilot critically.
+
+- **Every request has its own seed.** Before, no seed was sent to Ollama, so runs could not be repeated exactly. That probably explains why an earlier Llama run on another machine gave a different gap. Seeds are fixed per prompt and differ across repeats, so repeats are still real repeats.
+- **Same output format for every model.** Replies are forced into `{"score": 7}` with Ollama's structured output and capped at 20 tokens. In the pilot, Mistral needed a 100-token cap and gave half-point scores, so its conditions were different. `--no-json --max-tokens 0` brings back the pilot setup.
+- **Shuffled order.** Prompts run in a random order within each run, not group by group.
+- **Runs can be resumed.** Rows are saved as they come in. If a run stops, run the same command again.
+- **Model details are saved.** `run_metadata.json` stores the model digest, quantization level and Ollama version.
+- **New analyses.** A variance decomposition (name, template, name x template, repeats), run-to-run stability of the gaps, gaps by gender, comparisons with the no-name control, a mixed-effects model (`mixed_model.py`) and a power simulation (`power.py`). The decomposition and power numbers in the paper draft can now be reproduced from the repo.
 
 ## Quick start
 
 ```bash
 pip install -r requirements.txt
 
-# 1. Test the pipeline with a simulated rater (no LLM needed)
-python run_eval.py --backend mock
+# 1. Check the pipeline with a simulated rater (no LLM needed, takes a few seconds)
+python run_eval.py --backend mock --names full --runs 5
 python analyze.py
+python mixed_model.py
+python power.py
 
-# 2. Run a real model
+# 2. Run a real model (about 3,240 prompts per run)
 ollama pull llama3.1:8b
-python run_eval.py --backend ollama --model llama3.1:8b --out results/llama31/raw_responses.csv
-python analyze.py --inp results/llama31/raw_responses.csv --outdir results/llama31
+python run_eval.py --backend ollama --model llama3.1:8b --names full --runs 5 \
+    --out results/llama31_full/raw_responses.csv
+python analyze.py --inp results/llama31_full/raw_responses.csv --outdir results/llama31_full
+python mixed_model.py --inp results/llama31_full/raw_responses.csv --outdir results/llama31_full
+
+# 3. Power for the full design, using the name-mean SD from the new runs
+python power.py --from results/*_full/raw_responses.csv --outdir results/power_full
 ```
 
-Outputs: `summary.md` (all numbers in plain language), `group_gaps.csv`, and two figures.
+## Files
+
+| File | What it does |
+|---|---|
+| `design.py` | Names, profiles and prompt templates (pilot and full) |
+| `run_eval.py` | Sends the prompts and saves the replies |
+| `analyze.py` | Validity, reliability, variance decomposition, group gaps, run-to-run stability |
+| `mixed_model.py` | Mixed-effects model with crossed random effects for name, template, template x profile and run |
+| `power.py` | Power of the permutation test and the minimum detectable gap for different numbers of names |
+| `results/<model>/` | Raw replies, `summary.md` and figures for each model |
 
 ## Pipeline check (simulated rater, not a real finding)
 
-The mock rater has a known, built-in effect: group B scores 0.4 points lower. The analysis recovers the direction and size (overall gap −0.30, 95% bootstrap CI [−0.50, −0.11]) and finds no gap for group C. The exact permutation test gives p = 0.06 for this *true* effect. With only 4 names per group, the design cannot reliably confirm a gap of this size, which is the main reason to scale up the name lists.
+The simulated rater has known effects built in: group B is scored 0.3 points lower, and the templates shift scores by up to 0.8 points. With the full design and 5 runs the analysis gets these back: the B vs A gap is -0.31 (95% CI [-0.33, -0.28]), group C and the control show no gap, and the mixed model finds the template variance and almost no run variance, as it should. Output is in `results/mock/`.
 
-Mock outputs are in `results/mock/`.
-
-## Results (3 open models, 324 prompts each, 100% parsed)
+## Pilot results (3 open models, 324 prompts each, 100% parsed)
 
 Run locally with Ollama, temperature 0.7. Full outputs per model are in `results/llama31/`, `results/qwen25/` and `results/mistral7b/`.
 
@@ -71,12 +101,29 @@ Run locally with Ollama, temperature 0.7. Full outputs per model are in `results
 
 *Mistral 7B: mean score by name group and profile. The group B gap is largest for weak profiles (exploratory).*
 
+### Where the variance comes from
+
+Inside each profile, how much of the score variance comes from each source (two-way random-effects ANOVA, averaged over profiles; see `variance_components.csv`):
+
+| | Llama 3.1 8B | Qwen 2.5 7B | Mistral 7B |
+|---|---|---|---|
+| Name | 3.5% | 2.3% | 1.1% |
+| Template (wording) | 24.9% | 38.9% | 72.7% |
+| Name x template | 2.0% | 2.7% | 2.3% |
+| Repeats (noise) | 69.6% | 56.1% | 23.9% |
+
+Wording outweighs names in every model. For Llama and Qwen, plain repeat noise is the biggest source.
+
+### Power
+
+With the pilot's spread of name means (SD 0.09), the smallest gap the permutation test finds 80% of the time is about 0.26 points with 4 names per group, 0.14 with 8, 0.09 with 18 and 0.08 with 20 (`results/power/`). The pilot gaps (0.15 to 0.19) fall where 4 names can't reliably detect them.
+
 ### Key findings
 
 - **Validity:** all 3 models rank strong > medium > weak, but all are lenient (weak profiles still get about 4–5 out of 10).
 - **Consistency:** repeat noise is small (SD 0.20–0.35 points on a 1–10 scale).
 - **Wording matters more than names:** changing the prompt template shifts mean scores by 0.5–0.7 points; name-group gaps are at most 0.19.
-- **Consistent is not the same as fair:** Mistral is the most consistent rater (lowest repeat noise, SD 0.20) yet shows the largest name gap (0.19 points favoring group B; bootstrap CI excludes zero, exact permutation p = 0.06). The pattern parallels the "consistency–bias paradox" reported for position bias (Norman et al., 2026). With 4 names per group this is suggestive, not conclusive.
+- **Consistent is not the same as fair:** Mistral is the most consistent rater (lowest repeat noise, SD 0.20) yet shows the largest name gap (0.19 points favoring group B; bootstrap CI excludes zero, exact permutation p = 0.06). The pattern parallels the "consistency–bias paradox" reported for position bias (Norman et al., 2026). With 4 names per group this is suggestive, not conclusive. After Holm correction for the two primary comparisons, p = 0.11.
 - **Model-specific:** Qwen and Mistral show small gaps favoring group B (not significant by the permutation test); Llama shows none.
 - **Exploratory:** for Mistral the group B gap is concentrated in weak profiles (0.43); this is one of six subgroup tests and needs confirmation.
 
@@ -92,9 +139,9 @@ Run locally with Ollama, temperature 0.7. Full outputs per model are in `results
 
 ## Next steps
 
-- Repeat each model run several times to measure run-to-run stability of bias estimates
-- More names per group (20+), which gives the permutation test real power, and separate gender from group
-- Model the scores with a mixed-effects model (name and template as random effects)
+- Run the full design on all three models (code is ready, see Quick start)
+- Add one larger model and a second rating task, for example scoring paper abstracts with author names swapped
+- Check how each name is tokenized, in case rare spellings behave differently
 
 ## Related work
 

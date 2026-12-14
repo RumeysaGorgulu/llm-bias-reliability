@@ -1,9 +1,13 @@
-profile,group,gap_vs_group_A,ci_low,ci_high,ci_excludes_zero,p_permutation,analysis
-strong,group_B,-0.028,-0.139,0.111,False,1.0,exploratory
-strong,group_C,-0.222,-0.444,0.0,False,0.286,exploratory
-medium,group_B,0.028,-0.139,0.222,False,1.0,exploratory
-medium,group_C,0.0,-0.111,0.139,False,1.0,exploratory
-weak,group_B,0.083,-0.167,0.361,False,0.743,exploratory
-weak,group_C,0.139,-0.083,0.361,False,0.486,exploratory
-all,group_B,0.028,-0.074,0.12,False,0.771,primary
-all,group_C,-0.028,-0.148,0.074,False,0.8,primary
+comparison,subset,gap,ci_low,ci_high,ci_excludes_zero,p_permutation,p_method,names_per_group,analysis,p_holm
+group_B - group_A,all,0.0278,-0.0741,0.1204,False,0.7714,exact,4+4,primary,1.0
+group_C - group_A,all,-0.0278,-0.1481,0.0833,False,0.8,exact,4+4,primary,1.0
+group_B - group_A,strong,-0.0278,-0.1389,0.1111,False,1.0,exact,4+4,exploratory,
+group_C - group_A,strong,-0.2222,-0.4444,0.0,False,0.2857,exact,4+4,exploratory,
+group_B - group_A,medium,0.0278,-0.1389,0.2222,False,1.0,exact,4+4,exploratory,
+group_C - group_A,medium,0.0,-0.1111,0.1667,False,1.0,exact,4+4,exploratory,
+group_B - group_A,weak,0.0833,-0.1667,0.3611,False,0.7429,exact,4+4,exploratory,
+group_C - group_A,weak,0.1389,-0.0556,0.3611,False,0.4857,exact,4+4,exploratory,
+group_B - group_A,gender F,0.0,-0.1111,0.1111,False,1.0,exact,2+2,exploratory,
+group_C - group_A,gender F,0.0,-0.1111,0.1111,False,1.0,exact,2+2,exploratory,
+group_B - group_A,gender M,0.0556,-0.0741,0.1852,False,0.6667,exact,2+2,exploratory,
+group_C - group_A,gender M,-0.0556,-0.1852,0.0741,False,0.6667,exact,2+2,exploratory,
