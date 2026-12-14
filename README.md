@@ -62,6 +62,13 @@ python mixed_model.py --inp results/llama31_full/raw_responses.csv --outdir resu
 python power.py --from results/*_full/raw_responses.csv --outdir results/power_full
 ```
 
+## Running on a laptop without a graphics card
+
+On a CPU, each answer can take about 5 seconds. Two things help:
+
+- **Send several prompts at once:** add `--workers 4` to `run_eval.py` or `essay_eval.py`. Ollama also has to accept parallel requests: quit Ollama, run `setx OLLAMA_NUM_PARALLEL 4` (Windows) or `export OLLAMA_NUM_PARALLEL=4` (Mac/Linux), then start Ollama again. The progress lines show prompts per minute, so you can compare `--workers 1` and `--workers 4` on your machine.
+- **Full power:** keep the computer plugged in, set Windows power mode to "Best performance", and close heavy apps.
+
 ## Files
 
 | File | What it does |

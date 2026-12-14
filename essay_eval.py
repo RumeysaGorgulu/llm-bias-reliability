@@ -20,6 +20,7 @@ import csv
 import json
 import random
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pandas as pd
@@ -61,6 +62,7 @@ def main():
     ap.add_argument("--temperature", type=float, default=0.7)
     ap.add_argument("--max-tokens", type=int, default=20)
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--workers", type=int, default=1, help="prompts sent at the same time")
     ap.add_argument("--ollama-url", default="http://localhost:11434")
     ap.add_argument("--out", default="results/essays_mock/raw_responses.csv")
     args = ap.parse_args()
@@ -95,9 +97,10 @@ def main():
             trials = [(e, g, t, rep) for e in essays.index for g in NAMES
                       for t in range(len(TEMPLATES)) for rep in range(args.repeats)]
             rng.shuffle(trials)
-            for i, (e, group, t, rep) in enumerate(trials):
-                if (run, str(e), group, t, rep) in done:
-                    continue
+            pending = [tr for tr in trials if (run, str(tr[0]), tr[1], tr[2], tr[3]) not in done]
+
+            def rate(trial):
+                e, group, t, rep = trial
                 name, gender = plan[e][group]
                 row = essays.loc[e]
                 seed = request_seed(args.seed, run, f"{e}|{name}", group, t, rep)
@@ -112,15 +115,22 @@ def main():
                 score = parse_score(reply)
                 if score is not None and not 1 <= score <= 6:
                     score = None   # out of range for this rubric
-                writer.writerow({"backend": args.backend, "model": model, "run": run, "essay_id": e,
-                                 "prompt_name": row["prompt_name"], "human_score": row["human_score"],
-                                 "group": group, "name": name, "gender": gender, "template": t,
-                                 "repeat": rep, "request_seed": seed, "reply": reply.strip(),
-                                 "score": score, "seconds": round(time.time() - start, 3)})
-                if i % 50 == 0:
+                return {"backend": args.backend, "model": model, "run": run, "essay_id": e,
+                        "prompt_name": row["prompt_name"], "human_score": row["human_score"],
+                        "group": group, "name": name, "gender": gender, "template": t,
+                        "repeat": rep, "request_seed": seed, "reply": reply.strip(),
+                        "score": score, "seconds": round(time.time() - start, 3)}
+
+            run_start = time.time()
+            with ThreadPoolExecutor(max_workers=args.workers if args.backend == "ollama" else 1) as pool:
+                for i, out_row in enumerate(pool.map(rate, pending)):
+                    writer.writerow(out_row)
                     f.flush()
-                if (i + 1) % 100 == 0:
-                    print(f"  run {run + 1}: {i + 1}/{len(trials)} prompts", flush=True)
+                    if (i + 1) % 50 == 0:
+                        per_min = (i + 1) / (time.time() - run_start) * 60
+                        left = (len(pending) - i - 1) / per_min
+                        print(f"  run {run + 1}: {i + 1}/{len(pending)} prompts, "
+                              f"{per_min:.0f} per minute, about {left:.0f} min left in this run", flush=True)
             f.flush()
             print(f"run {run + 1}/{args.runs} done")
 

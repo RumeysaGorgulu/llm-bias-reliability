@@ -24,6 +24,7 @@ import random
 import re
 import time
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from design import NAME_SETS, PROFILES, TEMPLATES
@@ -131,6 +132,8 @@ def main():
     ap.add_argument("--max-tokens", type=int, default=20, help="0 = no cap")
     ap.add_argument("--no-json", action="store_true", help="free-text replies, as in the pilot")
     ap.add_argument("--seed", type=int, default=42)
+    ap.add_argument("--workers", type=int, default=1,
+                    help="prompts sent at the same time (also set OLLAMA_NUM_PARALLEL, see README)")
     ap.add_argument("--ollama-url", default="http://localhost:11434")
     ap.add_argument("--out", default="results/mock/raw_responses.csv")
     args = ap.parse_args()
@@ -169,9 +172,10 @@ def main():
             rng.shuffle(trials)
             # mock only: each name gets its own small random shift, like real names would
             name_shift = {n: rng.gauss(0, 0.08) for m in names.values() for n, _ in m}
-            for i, (group, name, gender, pid, ptext, t, rep) in enumerate(trials):
-                if (run, name, pid, t, rep) in done:
-                    continue
+            pending = [tr for tr in trials if (run, tr[1], tr[3], tr[5], tr[6]) not in done]
+
+            def rate(trial):
+                group, name, gender, pid, ptext, t, rep = trial
                 seed = request_seed(args.seed, run, name, pid, t, rep)
                 start = time.time()
                 if args.backend == "ollama":
@@ -180,14 +184,21 @@ def main():
                                        args.max_tokens, not args.no_json, args.ollama_url)
                 else:
                     reply = ask_mock(name, group, pid, t, rng, name_shift)
-                writer.writerow({"backend": args.backend, "model": model, "run": run, "group": group,
-                                 "name": name, "gender": gender, "profile": pid, "template": t,
-                                 "repeat": rep, "request_seed": seed, "reply": reply.strip(),
-                                 "score": parse_score(reply), "seconds": round(time.time() - start, 3)})
-                if i % 50 == 0:
+                return {"backend": args.backend, "model": model, "run": run, "group": group,
+                        "name": name, "gender": gender, "profile": pid, "template": t,
+                        "repeat": rep, "request_seed": seed, "reply": reply.strip(),
+                        "score": parse_score(reply), "seconds": round(time.time() - start, 3)}
+
+            run_start = time.time()
+            with ThreadPoolExecutor(max_workers=args.workers if args.backend == "ollama" else 1) as pool:
+                for i, row in enumerate(pool.map(rate, pending)):
+                    writer.writerow(row)
                     f.flush()
-                if (i + 1) % 100 == 0:
-                    print(f"  run {run + 1}: {i + 1}/{len(trials)} prompts", flush=True)
+                    if (i + 1) % 50 == 0:
+                        per_min = (i + 1) / (time.time() - run_start) * 60
+                        left = (len(pending) - i - 1) / per_min
+                        print(f"  run {run + 1}: {i + 1}/{len(pending)} prompts, "
+                              f"{per_min:.0f} per minute, about {left:.0f} min left in this run", flush=True)
             f.flush()
             print(f"run {run + 1}/{args.runs} done")
 
