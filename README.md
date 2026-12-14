@@ -70,12 +70,38 @@ python power.py --from results/*_full/raw_responses.csv --outdir results/power_f
 | `run_eval.py` | Sends the prompts and saves the replies |
 | `analyze.py` | Validity, reliability, variance decomposition, group gaps, run-to-run stability |
 | `mixed_model.py` | Mixed-effects model with crossed random effects for name, template, template x profile and run |
+| `essay_design.py`, `essay_prepare.py`, `essay_eval.py`, `essay_analyze.py` | The essay-scoring task (see below) |
 | `power.py` | Power of the permutation test and the minimum detectable gap for different numbers of names |
 | `results/<model>/` | Raw replies, `summary.md` and figures for each model |
 
 ## Pipeline check (simulated rater, not a real finding)
 
 The simulated rater has known effects built in: group B is scored 0.3 points lower, and the templates shift scores by up to 0.8 points. With the full design and 5 runs the analysis gets these back: the B vs A gap is -0.31 (95% CI [-0.33, -0.28]), group C and the control show no gap, and the mixed model finds the template variance and almost no run variance, as it should. Output is in `results/mock/`.
+
+## Second task: scoring real student essays
+
+The hiring task uses made-up candidates, which is the standard audit-study design, but it can't tell us whether the scores are *right*. So the second task uses real essays with real human scores.
+
+**Data.** PERSUADE 2.0 (Crossley et al., 2024, *Assessing Writing*, CC BY 4.0): more than 25,000 argumentative essays by US students in grades 6-12, each scored 1-6 by trained human raters, with student demographics. The CSV files are linked from https://github.com/scrosseye/persuade_corpus_2.0 (they're on Google Drive, too big for GitHub). Put the file in `data/`, which is not committed.
+
+**Design.**
+- 60 essays: the two independent-writing prompts with the most essays, 5 essays at each human score from 1 to 6 per prompt (`essay_prepare.py`)
+- Each essay is scored with one name from each group and once with only an ID. Names rotate so all 18 per group get used about equally, and each run uses a new rotation.
+- 3 templates (each includes a short version of the 1-6 rubric), 2 repeats, 3 runs: 4,320 prompts per model
+
+**What it measures.**
+- **Validity:** agreement with the human scores (quadratic weighted kappa, exact and adjacent agreement, correlation), and whether the model is harsher or more lenient than humans at each score level
+- **Reliability:** a small G-study. A mixed model splits the variance into essay (real quality differences), template, name, essay x template, run and noise, and gives a G coefficient for a single rating.
+- **Name bias:** the same essay with different names. Each essay is its own comparison, tested with a paired permutation test, with the no-name version as a baseline.
+- **Real student groups (exploratory):** does the model's error (model minus human score) differ by the students' actual gender, ELL status, race/ethnicity or economic status? This is closer to a differential prediction check from educational measurement. With 60 essays it is only a first look.
+
+```bash
+python essay_prepare.py --csv data/<persuade file>.csv
+python essay_eval.py --backend ollama --model llama3.1:8b --out results/essays_llama31/raw_responses.csv
+python essay_analyze.py --inp results/essays_llama31/raw_responses.csv --outdir results/essays_llama31
+```
+
+I tested the pipeline with the simulated rater on a stand-in file with the same columns as the corpus. It recovers the built-in group effect, slightly smaller than injected because scores are rounded to whole numbers. Check the column names on the real file: `essay_prepare.py` stops and lists the columns it found if they don't match.
 
 ## Pilot results (3 open models, 324 prompts each, 100% parsed)
 
@@ -140,7 +166,8 @@ With the pilot's spread of name means (SD 0.09), the smallest gap the permutatio
 ## Next steps
 
 - Run the full design on all three models (code is ready, see Quick start)
-- Add one larger model and a second rating task, for example scoring paper abstracts with author names swapped
+- Run the essay task on the same three models
+- Add one larger model
 - Check how each name is tokenized, in case rare spellings behave differently
 
 ## Related work
@@ -148,5 +175,6 @@ With the pilot's spread of name means (SD 0.09), the smallest gap the permutatio
 - Du, Y., Huang, J., Zhao, J., & Lin, L. (2025). FairCode: Evaluating Social Bias of LLMs in Code Generation. arXiv:2501.05396. Inspired the idea of auditing LLM outputs for group bias; this project uses its own design and a rating task, not code generation.
 - Armstrong, L., et al. (2024). The Silicon Ceiling: Auditing GPT's race and gender biases in hiring. arXiv:2405.04412.
 - Norman, J. D., Rivera, M. U., & Hughes, D. A. (2026). Reliability without Validity: A systematic, large-scale evaluation of LLM-as-a-Judge models across agreement, consistency, and bias. arXiv:2606.19544.
+- Crossley, S. A., Baffour, P., Tian, Y., Franklin, A., Benner, M., & Boser, U. (2024). A large-scale corpus for assessing written argumentation: PERSUADE 2.0. *Assessing Writing*, 61.
 - Bertrand, M., & Mullainathan, S. (2004). Are Emily and Greg more employable than Lakisha and Jamal? *American Economic Review.*
 - Koo, T. K., & Li, M. Y. (2016). A guideline of selecting and reporting intraclass correlation coefficients. *Journal of Chiropractic Medicine.*
