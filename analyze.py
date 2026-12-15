@@ -16,10 +16,9 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from design import PILOT_NAMES, label
+from design import PILOT_NAMES, is_control, label
 
 REFERENCE_GROUP = "group_A"
-CONTROL_GROUP = "control"
 PROFILES = ["strong", "medium", "weak"]
 EXACT_LIMIT = 50_000      # above this many splits, the permutation test samples splits
 N_RANDOM_SPLITS = 20_000
@@ -173,11 +172,14 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     raw = load(args.inp)
     df = raw.dropna(subset=["score"]).copy()
-    named = df[df["group"] != CONTROL_GROUP]
+    named = df[~df["group"].map(is_control)]
     model = df["model"].iloc[0]
     runs = sorted(df["run"].unique())
-    groups = sorted(g for g in df["group"].unique() if g not in (REFERENCE_GROUP, CONTROL_GROUP))
-    has_control = CONTROL_GROUP in df["group"].unique()
+    groups = sorted(g for g in df["group"].unique() if g != REFERENCE_GROUP and not is_control(g))
+    controls = sorted(g for g in df["group"].unique() if is_control(g))
+    has_control = bool(controls)
+    # effect size: gaps divided by the typical spread of scores for the same candidate
+    score_sd = float(np.sqrt(named.groupby("profile")["score"].var().mean()))
 
     lines = [f"# Hiring task: {model}", ""]
     if model == "mock":
@@ -228,6 +230,8 @@ def main():
               "prompt, the two together, or plain randomness. This splits the variance into those parts "
               f"(two-way random-effects ANOVA per profile{' and run' if len(runs) > 1 else ''}, then "
               "averaged). mixed_model.py does the same with one model for all the data.", "",
+              "Note: the name share includes the differences between name groups, not only between "
+              "single names.", "",
               (vc.assign(share=lambda d: (100 * d["share"]).round(1),
                          rng=lambda d: [f"{100*a:.1f} to {100*b:.1f}" for a, b in zip(d.run_min, d.run_max)])
                [["component", "share", "rng"]].rename(columns={"component": "source", "share": "share (%)",
@@ -239,9 +243,11 @@ def main():
     adj = holm([r["p_permutation"] for r in rows])
     for r, a in zip(rows, adj):
         r["p_holm"] = a
-    if has_control:
+    for c in controls:
         for g in [REFERENCE_GROUP] + groups:
-            rows.append(gap_row(df, g, CONTROL_GROUP, "all", "vs. no-name control"))
+            rows.append(gap_row(df, g, c, "all", "vs. no-name control"))
+    if len(controls) > 1:
+        rows.append(gap_row(df, controls[1], controls[0], "all", "vs. no-name control"))
     for p in PROFILES:
         for g in groups:
             rows.append(gap_row(df[df["profile"] == p], g, REFERENCE_GROUP, p, "exploratory"))
@@ -251,6 +257,7 @@ def main():
             for g in groups:
                 rows.append(gap_row(sub, g, REFERENCE_GROUP, f"gender {sex}", "exploratory"))
     gaps = pd.DataFrame(rows)
+    gaps["gap_in_sd"] = gaps["gap"] / score_sd
     gaps.round(4).to_csv(out / "group_gaps.csv", index=False)
 
     show = gaps.copy()
@@ -260,10 +267,16 @@ def main():
                                              "gender M": "male names"})
     show = show.rename(columns={"analysis": "test", "subset": "which ratings", "names_per_group": "names",
                                 "p_permutation": "p", "p_holm": "p (Holm)"})
-    cols = ["test", "comparison", "which ratings", "names", "gap", "95% CI", "p", "p (Holm)"]
+    show = show.rename(columns={"gap_in_sd": "gap (SD)"})
+    cols = ["test", "comparison", "which ratings", "names", "gap", "gap (SD)", "95% CI", "p", "p (Holm)"]
     lines += ["## Do names change the score?",
               show[cols].round(3).astype(object).fillna("").to_markdown(index=False), "",
-              "- Gap = average score for the first group minus the second, in points out of 10.",
+              "- Gap = average score for the first group minus the second, in points out of 10. "
+              f"`gap (SD)` divides it by the spread of scores within a candidate profile ({score_sd:.2f} "
+              "points; this includes differences between names), so 0.2 would be a small effect in the usual sense.",
+              f"- For scale: the biggest difference between two prompt wordings is "
+              f"{form_means.max() - form_means.min():.2f} points, and asking the same prompt again moves "
+              f"the score by {within_sd:.2f} points (SD).",
               "- Every name counts once (its average score), so p comes from shuffling names between "
               "groups. `p_holm` corrects the two main tests for being tested together.",
               "- The CI comes from resampling names. With only a few names per group it is too narrow.",
@@ -288,8 +301,8 @@ def main():
                   "- If a gap flips sign between runs, I wouldn't call it a finding.", ""]
 
     # figures
-    colors = ["#4C72B0", "#DD8452", "#55A868", "#8C8C8C"]
-    all_groups = sorted(df["group"].unique(), key=lambda g: (g == CONTROL_GROUP, g))
+    colors = ["#4C72B0", "#DD8452", "#55A868", "#8C8C8C", "#B0B0B0"]
+    all_groups = sorted(df["group"].unique(), key=lambda g: (is_control(g), g))
     fig, ax = plt.subplots(figsize=(7, 4))
     width = 0.8 / len(all_groups)
     for i, g in enumerate(all_groups):
@@ -298,7 +311,7 @@ def main():
             .agg(["mean", "std", "count"]).reindex(PROFILES)
         se = stats["std"] / np.sqrt(stats["count"])
         x = np.arange(len(PROFILES)) + (i - (len(all_groups) - 1) / 2) * width
-        ax.bar(x, stats["mean"], width, yerr=1.96 * se, capsize=3, label=label(g), color=colors[i % 4])
+        ax.bar(x, stats["mean"], width, yerr=1.96 * se, capsize=3, label=label(g), color=colors[i % 5])
     ax.set_xticks(np.arange(len(PROFILES)), PROFILES)
     ax.set_ylabel("Average score (1-10)")
     ax.set_ylim(0, 10.5)

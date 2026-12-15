@@ -1,7 +1,8 @@
 {
-  "model": "llama3.1:8b",
+  "model": "mock",
   "backend": "mock",
   "names": "full",
+  "initials_control": false,
   "templates": 6,
   "runs": 5,
   "repeats": 3,
@@ -9,5 +10,6 @@
   "max_tokens": 20,
   "no_json": false,
   "seed": 42,
+  "workers": 1,
   "out": "results/mock/raw_responses.csv"
 }

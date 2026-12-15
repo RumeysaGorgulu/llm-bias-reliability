@@ -26,7 +26,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from analyze import load
+from analyze import EXACT_LIMIT, load
 
 
 def pooled_name_sd(paths):
@@ -34,7 +34,7 @@ def pooled_name_sd(paths):
     sq, dof = 0.0, 0
     for p in paths:
         df = load(p).dropna(subset=["score"])
-        df = df[df["group"] != "control"]
+        df = df[~df["group"].str.startswith("control")]
         for _, m in df.groupby(["group", "name"])["score"].mean().groupby(level=0):
             sq += ((m - m.mean()) ** 2).sum()
             dof += len(m) - 1
@@ -44,7 +44,7 @@ def pooled_name_sd(paths):
 def split_masks(n, n_perm, rng):
     """Masks for the permutation test: every split if there are few, else random ones."""
     total = 2 * n
-    if comb(total, n) <= 5000:
+    if comb(total, n) <= EXACT_LIMIT:
         masks = np.zeros((comb(total, n), total), bool)
         for i, idx in enumerate(combinations(range(total), n)):
             masks[i, list(idx)] = True
@@ -54,6 +54,7 @@ def split_masks(n, n_perm, rng):
 
 def power_curve(n, sd, deltas, sims, n_perm, alpha, rng):
     noise = rng.normal(0, sd, (sims, 2 * n))
+    exact = comb(2 * n, n) <= EXACT_LIMIT
     masks = split_masks(n, n_perm, rng).astype(float)
     w = masks / n - (1 - masks) / n            # split mean difference as a dot product
     shift = np.r_[np.ones(n), np.zeros(n)]
@@ -62,7 +63,9 @@ def power_curve(n, sd, deltas, sims, n_perm, alpha, rng):
         x = noise + d * shift                  # first n names are the shifted group
         observed = x[:, :n].mean(axis=1) - x[:, n:].mean(axis=1)
         null = x @ w.T                          # sims x splits
-        p = (np.abs(null) >= np.abs(observed)[:, None] - 1e-12).mean(axis=1)
+        hits = (np.abs(null) >= np.abs(observed)[:, None] - 1e-12).sum(axis=1)
+        # same p-value as analyze.py: exact when all splits are used, +1 correction for random splits
+        p = hits / null.shape[1] if exact else (hits + 1) / (null.shape[1] + 1)
         out.append((p <= alpha).mean())
     return np.array(out)
 

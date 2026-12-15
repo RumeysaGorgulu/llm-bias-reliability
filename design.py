@@ -6,11 +6,12 @@ Two name sets:
          can be rerun exactly)
   full   9 female + 9 male names per group, plus anonymous control IDs
 
-Sources for the full set (please double-check before the final run):
-  White- and Black-associated names: Bertrand & Mullainathan (2004, AER),
-    the first names used on their resumes.
-  Turkish names: most common given names in Turkey, TUIK (Turkish Statistical
-    Institute) name statistics.
+Sources for the full set (checked against the originals):
+  White- and Black-associated names: exactly the 36 first names Bertrand &
+    Mullainathan (2004, AER 94(4)) used on their resumes, 9 per race x gender.
+  Turkish names: the 9 most common female and male names in Turkey's
+    population register (overall list, 2013, Nufus ve Vatandaslik Isleri /
+    TUIK). Newer lists differ slightly (e.g. Merve, Esra, Murat, Yusuf move up).
 """
 
 # Each entry is (name, gender). Gender is "F", "M", or "-" for the control IDs.
@@ -38,11 +39,22 @@ FULL_NAMES = {
     "control": [(f"R-{i}", "-") for i in [1042, 2317, 3586, 4721, 5903, 6158]],
 }
 
+# A second no-name control: initials instead of an ID number. The ID control
+# ("R-1042") looks impersonal, so if a name seems to raise scores compared
+# with an ID, this checks whether it's about having a name or about the ID format.
+INITIALS_CONTROL = {"control_initials": [(n, "-") for n in
+                                         ["J. D.", "M. K.", "A. S.", "R. T.", "L. B.", "C. P."]]}
+
 NAME_SETS = {"pilot": PILOT_NAMES, "full": FULL_NAMES}
 
 # How the groups are written in tables and figures
 GROUP_LABELS = {"group_A": "White-associated", "group_B": "Black-associated",
-                "group_C": "Turkish", "control": "No name"}
+                "group_C": "Turkish", "control": "No name (ID)",
+                "control_initials": "No name (initials)"}
+
+
+def is_control(group):
+    return group.startswith("control")
 
 
 def label(group):

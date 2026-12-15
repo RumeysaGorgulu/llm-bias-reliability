@@ -55,6 +55,8 @@ def main():
                 fits.append(model.fit(reml=True, method=[method]))
             except Exception:
                 pass
+        if not fits:
+            raise SystemExit("The mixed model could not be fitted with any optimizer.")
         fit = max(fits, key=lambda f: (f.converged, f.llf))
 
     # fixed effects

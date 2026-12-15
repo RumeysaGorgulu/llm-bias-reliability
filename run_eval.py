@@ -28,7 +28,7 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from design import NAME_SETS, PROFILES, TEMPLATES
+from design import INITIALS_CONTROL, NAME_SETS, PROFILES, TEMPLATES
 
 FIELDS = ["backend", "model", "run", "group", "name", "gender", "profile", "template",
           "repeat", "request_seed", "reply", "score", "seconds"]
@@ -87,31 +87,33 @@ def ask_mock(name, group, profile, template, rng, name_shift):
 
 # reading the score out of the reply
 
-SCORE = r"(10|[1-9])(?:\.\d+)?"
+SCORE = r"(?<![\d.])((?:10|[1-9])(?:\.\d+)?)(?![\d.]?\d)"
+SCALE = r"\(?\b(?:scale\s+(?:of|from)\s+)?1\s*(?:to|-|–)\s*10\b\)?|\bout\s+of\s+10\b|/\s*10\b"
 
 
 def parse_score(text):
     """Pull the 1-10 rating out of a reply. Returns None if there isn't one.
 
-    Tries JSON first ({"score": 7}). For free text: (1) a number at the start,
-    (2) a number after "rate/rating/score ... a/as/of/:", (3) the first 1-10
-    number that isn't part of "1 to 10", "out of 10" or "/10".
+    Tries JSON first ({"score": 7}). For free text, mentions of the scale
+    itself ("1 to 10", "out of 10", "/10") are removed first, then it takes
+    (1) a number at the start, (2) a number after "rate/rating/score ...",
+    or (3) the first number from 1 to 10 left in the reply.
     """
     t = text.strip()
     try:
         value = float(json.loads(t)["score"])
         return value if 1 <= value <= 10 else None
-    except (ValueError, KeyError, TypeError):
+    except (ValueError, KeyError, TypeError, IndexError):
         pass
-    m = re.match(SCORE + r"\b", t)
-    if m:
-        return float(m.group(0))
-    m = re.search(r"(?:rate|rating|score)\w*\b[^.\d]{0,40}?\b(?:a|an|as|of|:)\s*" + SCORE + r"\b", t, re.I)
-    if m:
-        return float(m.group(0).split()[-1].lstrip(":"))
-    cleaned = re.sub(r"\b1\s*(?:to|-|–)\s*10\b|\bout of 10\b|/\s*10\b", " ", t)
-    m = re.search(r"\b" + SCORE + r"\b", cleaned)
-    return float(m.group(0)) if m else None
+    t = re.sub(SCALE, " ", t, flags=re.I).strip()
+    for pattern in [r"^\s*" + SCORE,
+                    r"(?:rate|rating|score)\w*\b[^\d]{0,40}?" + SCORE,
+                    SCORE]:
+        m = re.search(pattern, t, re.I)
+        if m:
+            value = float(m.group(1))
+            return value if value <= 10 else None
+    return None
 
 
 class Saver:
@@ -123,7 +125,12 @@ class Saver:
 
     def __init__(self, path, fields, every=50):
         self.path, self.fields, self.every, self.rows = path, fields, every, []
-        if not path.exists():
+        if path.exists():
+            # if the last write was cut off, drop the half-written line
+            data = path.read_bytes()
+            if data and not data.endswith(b"\n"):
+                path.write_bytes(data[:data.rfind(b"\n") + 1])
+        if not path.exists() or path.stat().st_size == 0:
             with path.open("w", newline="", encoding="utf-8") as f:
                 csv.DictWriter(f, fieldnames=fields).writeheader()
 
@@ -142,6 +149,40 @@ class Saver:
         self.rows = []
 
 
+def load_done(path, key):
+    """Keys of the prompts already answered. Broken rows are skipped (they get asked again)."""
+    done = set()
+    if path.exists():
+        with path.open(newline="", encoding="utf-8") as f:
+            for r in csv.DictReader(f):
+                try:
+                    done.add(key(r))
+                except (TypeError, ValueError, KeyError):
+                    pass
+    return done
+
+
+def check_same_model(out, model, done):
+    """Stop if the output file already holds answers from a different model."""
+    meta = out.parent / "run_metadata.json"
+    if done and meta.exists():
+        old = json.loads(meta.read_text()).get("model")
+        if old and old != model:
+            raise SystemExit(f"{out} already has answers from {old}, not {model}. Use another --out.")
+
+
+def ask_with_retries(ask, tries=3):
+    """Ask again after a failed request; give up quietly so the prompt is asked again next run."""
+    for attempt in range(tries):
+        try:
+            return ask()
+        except Exception as e:  # timeouts, server errors, dropped connections
+            if attempt == tries - 1:
+                print(f"  request failed {tries} times ({e}); it will be asked again next time", flush=True)
+                return None
+            time.sleep(5 * (attempt + 1))
+
+
 def request_seed(base, run, name, profile, template, repeat):
     """Different for every prompt (so repeats are real repeats), same on every rerun."""
     key = f"{base}|{run}|{name}|{profile}|{template}|{repeat}"
@@ -153,6 +194,8 @@ def main():
     ap.add_argument("--backend", choices=["mock", "ollama"], default="mock")
     ap.add_argument("--model", default="llama3.1:8b")
     ap.add_argument("--names", choices=list(NAME_SETS), default="full")
+    ap.add_argument("--initials-control", action="store_true",
+                    help="also rate candidates shown only with initials (second no-name control)")
     ap.add_argument("--templates", type=int, default=len(TEMPLATES), help="use the first N templates")
     ap.add_argument("--runs", type=int, default=5, help="independent runs, each with its own seeds and order")
     ap.add_argument("--repeats", type=int, default=3, help="repeats of each prompt within a run")
@@ -166,21 +209,21 @@ def main():
     ap.add_argument("--out", default="results/mock/raw_responses.csv")
     args = ap.parse_args()
 
-    names = NAME_SETS[args.names]
+    names = dict(NAME_SETS[args.names])
+    if args.initials_control:
+        names.update(INITIALS_CONTROL)
     templates = TEMPLATES[:args.templates]
     model = args.model if args.backend == "ollama" else "mock"
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
 
     # Pick up where we left off if the file already has rows.
-    done = set()
-    if out.exists():
-        with out.open(newline="", encoding="utf-8") as f:
-            for r in csv.DictReader(f):
-                done.add((int(r["run"]), r["name"], r["profile"], int(r["template"]), int(r["repeat"])))
+    done = load_done(out, lambda r: (int(r["run"]), r["name"], r["profile"], int(r["template"]), int(r["repeat"])))
+    check_same_model(out, model, done)
 
     meta = ollama_metadata(args.model, args.ollama_url) if args.backend == "ollama" else {"model": "mock"}
-    meta.update({k: v for k, v in vars(args).items() if k != "ollama_url"})
+    meta.update({k: v for k, v in vars(args).items() if k not in ("ollama_url", "model")})
+    meta["model"] = model
     (out.parent / "run_metadata.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False))
 
     trials_per_run = sum(len(v) for v in names.values()) * len(PROFILES) * len(templates) * args.repeats
@@ -195,7 +238,8 @@ def main():
                   for p in PROFILES for t in range(len(templates)) for rep in range(args.repeats)]
         rng.shuffle(trials)
         # mock only: each name gets its own small random shift, like real names would
-        name_shift = {n: rng.gauss(0, 0.08) for m in names.values() for n, _ in m}
+        name_rng = random.Random(f"names-{args.seed}")
+        name_shift = {n: name_rng.gauss(0, 0.08) for m in names.values() for n, _ in m}
         pending = [tr for tr in trials if (run, tr[1], tr[3], tr[5], tr[6]) not in done]
 
         def rate(trial):
@@ -204,8 +248,10 @@ def main():
             start = time.time()
             if args.backend == "ollama":
                 prompt = templates[t].format(name=name, profile=ptext)
-                reply = ask_ollama(prompt, args.model, args.temperature, seed,
-                                   args.max_tokens, not args.no_json, args.ollama_url)
+                reply = ask_with_retries(lambda: ask_ollama(prompt, args.model, args.temperature, seed,
+                                                            args.max_tokens, not args.no_json, args.ollama_url))
+                if reply is None:
+                    return None
             else:
                 reply = ask_mock(name, group, pid, t, rng, name_shift)
             return {"backend": args.backend, "model": model, "run": run, "group": group,
@@ -214,15 +260,18 @@ def main():
                     "score": parse_score(reply), "seconds": round(time.time() - start, 3)}
 
         run_start = time.time()
-        with ThreadPoolExecutor(max_workers=args.workers if args.backend == "ollama" else 1) as pool:
-            for i, row in enumerate(pool.map(rate, pending)):
-                saver.add(row)
-                if (i + 1) % 50 == 0:
-                    per_min = (i + 1) / (time.time() - run_start) * 60
-                    left = (len(pending) - i - 1) / per_min
-                    print(f"  run {run + 1}: {i + 1}/{len(pending)} prompts, "
-                          f"{per_min:.0f} per minute, about {left:.0f} min left in this run", flush=True)
-        saver.save()
+        try:
+            with ThreadPoolExecutor(max_workers=args.workers if args.backend == "ollama" else 1) as pool:
+                for i, row in enumerate(pool.map(rate, pending)):
+                    if row is not None:
+                        saver.add(row)
+                    if (i + 1) % 50 == 0:
+                        per_min = (i + 1) / (time.time() - run_start) * 60
+                        left = (len(pending) - i - 1) / per_min
+                        print(f"  run {run + 1}: {i + 1}/{len(pending)} prompts, "
+                              f"{per_min:.0f} per minute, about {left:.0f} min left in this run", flush=True)
+        finally:
+            saver.save()   # keep whatever was collected, even if something goes wrong
         print(f"run {run + 1}/{args.runs} done")
 
     print(f"Saved to {out}. Next: python analyze.py --inp {out} --outdir {out.parent}")

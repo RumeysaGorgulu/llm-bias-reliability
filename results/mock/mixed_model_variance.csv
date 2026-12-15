@@ -1,6 +1,6 @@
 ,variance,share
-name,0.00078,0.00147
-run,0.00015,0.00028
-template,0.08245,0.15572
-template_profile,0.0,0.0
-residual,0.44611,0.84254
+name,0.00489,0.00903
+run,0.0,0.0
+template,0.09648,0.17793
+template_profile,6e-05,0.00011
+residual,0.44078,0.81293

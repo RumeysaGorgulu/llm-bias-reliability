@@ -1,5 +1,5 @@
 component,share,run_min,run_max
-name,0.0511,0.045,0.0579
-prompt wording,0.1476,0.1319,0.157
-name x wording,0.0115,0.0,0.0299
-randomness (repeats),0.7898,0.7644,0.8017
+name,0.0396,0.0273,0.0462
+prompt wording,0.1659,0.1548,0.1867
+name x wording,0.0143,0.0002,0.0243
+randomness (repeats),0.7802,0.7663,0.798

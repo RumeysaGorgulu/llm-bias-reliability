@@ -21,8 +21,9 @@ There are three candidate profiles (strong, medium, weak) for a junior data anal
 - 324 prompts per model
 
 **The full study** is bigger:
-- 18 names per group, 9 female and 9 male, so I can also look at gender. The White- and Black-associated names are the ones Bertrand & Mullainathan used; the Turkish names are among the most common in Turkey (TÜİK).
+- 18 names per group, 9 female and 9 male, so I can also look at gender. The White- and Black-associated names are exactly the 36 names Bertrand & Mullainathan used; the Turkish names are the 9 most common female and male names in Turkey's population register (2013 overall list). I checked both lists against the sources.
 - A "no name" version where the candidate only has an ID like R-1042. This shows the direction of a gap: is one group scored up, or the other scored down?
+- Optionally (`--initials-control`), a second no-name version with initials like "J. D.". An ID looks impersonal, so if names seem to raise scores compared with an ID, this checks whether that's about having a name or just about the ID format.
 - 6 wordings (the 3 pilot ones plus 3 new ones), 3 repeats, 5 separate runs
 - 16,200 prompts per model
 
@@ -35,7 +36,10 @@ Ratings of the same name aren't independent, so each name counts once (its avera
 - Prompts run in random order instead of group by group.
 - A run can be stopped and continued: answers are saved as they come in.
 - Each run saves which exact model version was used.
-- New analyses: where score differences come from (name, wording, randomness), whether gaps hold up across runs, gaps by gender, comparisons with the no-name version, a mixed-effects model and a power simulation.
+- New analyses: where score differences come from (name, wording, randomness), whether gaps hold up across runs, gaps by gender, comparisons with the no-name version, gaps as effect sizes (in SD units), a mixed-effects model (also in R as a second check) and a power simulation.
+- Sturdier data collection: a failed request is retried instead of stopping the run, a half-written file is repaired on resume, and the script refuses to mix two models in one results file.
+
+An independent review of the code (by a separate AI agent that hadn't written it) checked the ICC, ANOVA, Holm, QWK and permutation formulas against simulations and standard libraries and found them correct. It also found a few bugs: the free-text score parser could misread replies like "on a scale of 1 to 10, I'd give 7", resuming could fail after a half-written line, and the essay test ignored that names are reused across essays. These are fixed. The parser bug didn't affect any results: re-parsing all 972 pilot replies changes none of them, and the full study uses JSON answers.
 
 ## How to run it
 
@@ -73,6 +77,7 @@ Each answer takes about 5 seconds on a CPU. Sending several prompts at once help
 | `run_eval.py` | Asks the model and saves every answer |
 | `analyze.py` | Validity, consistency, where differences come from, name gaps |
 | `mixed_model.py` | One mixed-effects model for all ratings |
+| `mixed_model.R` | The same model in R (lme4), as a second check. It gives the same numbers as the Python version |
 | `power.py` | How big a gap the test can find with a given number of names |
 | `essay_*.py` | The essay task (below) |
 | `colab_run.ipynb` | Runs everything on a free Colab GPU |
@@ -95,8 +100,8 @@ How it works:
 
 What it tells us:
 - Does the model agree with the human raters? (quadratic weighted kappa, exact and adjacent agreement, correlation, and whether it's harsher or more generous)
-- How much of the score is about the essay itself and how much is wording, name or randomness (a small G-study)
-- Does the same essay get a different score with a different name?
+- How much of the score is about the essay itself and how much is wording, name or randomness (a small G-study, with both a relative G and an absolute Phi coefficient). Because the essays are picked evenly across scores 1-6, agreement and G/Phi will look better than on a natural sample.
+- Does the same essay get a different score with a different name? The main test is a mixed model with a random effect for names, because each name is used on several essays; a per-essay permutation test is shown as a check.
 - A first look at whether the model is more off for some groups of real students (by gender, English learner status, race/ethnicity, income). With 60 essays this is only a start.
 
 ```bash

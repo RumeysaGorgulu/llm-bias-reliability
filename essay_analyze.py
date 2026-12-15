@@ -83,6 +83,8 @@ def fit_mixed(df):
                 fits.append(model.fit(reml=True, method=[method]))
             except Exception:
                 pass
+    if not fits:
+        raise SystemExit("The mixed model could not be fitted with any optimizer.")
     fit = max(fits, key=lambda f: (f.converged, f.llf))
     fe = pd.DataFrame({"estimate": fit.fe_params, "se": fit.bse_fe,
                        "p": fit.pvalues[fit.fe_params.index]})
@@ -137,8 +139,11 @@ def main():
     t_means = df.groupby("template")["score"].mean()
     fe, comps, converged = fit_mixed(df)
     share = comps / comps.sum()
-    error = comps.drop("essay").sum()
-    g_single = comps["essay"] / (comps["essay"] + error)
+    # Phi (absolute): every other source counts as error.
+    # G (relative): only what changes the ranking of essays counts as error.
+    phi_single = comps["essay"] / comps.sum()
+    relative_error = comps[[c for c in ["essay_x_template", "residual"] if c in comps]].sum()
+    g_single = comps["essay"] / (comps["essay"] + relative_error)
     lines += ["## How much of the score is about the essay?",
               f"- Same prompt asked again: scores move by {rep_sd:.2f} points on average (SD). "
               "Average score for each wording: "
@@ -147,17 +152,28 @@ def main():
               "(what we want) and everything else (name, wording, run, randomness), which is error "
               f"(converged: {converged}).", "",
               pd.DataFrame({"variance": comps, "share (%)": 100 * share}).round(3).to_markdown(), "",
-              f"- G coefficient for a single rating: {g_single:.2f} (essay share of the total).", ""]
+              f"- For a single rating: G (relative) = {g_single:.2f}, Phi (absolute) = {phi_single:.2f}.",
+              "- These, and the agreement numbers above, look better than they would on a natural sample, "
+              "because the essays were picked evenly across human scores 1-6 (more spread than usual).", ""]
 
     # 4. Name bias
+    # Main test: the mixed model, because each name is reused on several essays,
+    # so essays are not independent of each other. The per-essay test is a check.
     rows = []
+    for g in groups:
+        term = f"{label(g)} (vs White-associated)"
+        est, se, p = fe.loc[term, ["estimate", "se", "p"]]
+        rows.append({"comparison": f"{label(g)} vs {label(REF)}", "subset": "all essays",
+                     "analysis": "main (mixed model)", "gap": est, "ci_low": est - 1.96 * se,
+                     "ci_high": est + 1.96 * se, "p": p, "essays": n_essays})
+    for r, a in zip(rows, holm([r["p"] for r in rows])):
+        r["p_holm"] = a
     for g in groups:
         d = paired_gaps(df, g, REF)
         m, lo, hi = boot_mean(d)
-        rows.append({"comparison": f"{label(g)} vs {label(REF)}", "subset": "all essays", "analysis": "main",
-                     "gap": m, "ci_low": lo, "ci_high": hi, "p": sign_flip_p(d), "essays": len(d)})
-    for r, a in zip(rows, holm([r["p"] for r in rows])):
-        r["p_holm"] = a
+        rows.append({"comparison": f"{label(g)} vs {label(REF)}", "subset": "all essays",
+                     "analysis": "check: per essay", "gap": m, "ci_low": lo, "ci_high": hi,
+                     "p": sign_flip_p(d), "essays": len(d)})
     for g in [REF] + groups:
         d = paired_gaps(df, g, CONTROL)
         m, lo, hi = boot_mean(d)
@@ -175,17 +191,23 @@ def main():
                          "analysis": "exploratory", "gap": m, "ci_low": lo, "ci_high": hi,
                          "p": sign_flip_p(d), "essays": len(d)})
     gaps = pd.DataFrame(rows)
+    essay_sd = float(df.groupby("essay_id")["score"].std().mean())
+    gaps["gap_in_sd"] = gaps["gap"] / essay_sd
     gaps.round(4).to_csv(out / "group_gaps.csv", index=False)
     show = gaps.assign(ci=[f"[{a:.2f}, {b:.2f}]" for a, b in zip(gaps.ci_low, gaps.ci_high)])
     lines += ["## Does the name change the score of the same essay?",
-              show[["analysis", "comparison", "subset", "essays", "gap", "ci", "p", "p_holm"]]
+              show[["analysis", "comparison", "subset", "essays", "gap", "gap_in_sd", "ci", "p", "p_holm"]]
               .rename(columns={"analysis": "test", "subset": "which essays", "ci": "95% CI",
-                               "p_holm": "p (Holm)"})
+                               "p_holm": "p (Holm)", "gap_in_sd": "gap (SD)"})
               .round(3).astype(object).fillna("").to_markdown(index=False), "",
               "- Gap = the essay's average score with one name minus its average with the other name, "
-              "averaged over essays (points on the 1-6 scale).",
-              "- p comes from randomly flipping the sign of each essay's difference; `p (Holm)` corrects "
-              "the two main tests for being tested together. The CI resamples essays.",
+              "averaged over essays (points on the 1-6 scale). `gap (SD)` divides it by the usual spread "
+              f"of scores for the same essay ({essay_sd:.2f} points).",
+              "- The main rows come from the mixed model (random effects for essay, name, wording, "
+              "essay x wording and run). Each name is used on several essays, so this is the fairer test; "
+              "`p (Holm)` corrects the two main tests for being tested together.",
+              "- The \"check: per essay\" rows flip the sign of each essay's difference at random and resample "
+              "essays for the CI. They ignore that names are reused, so their p-values are a bit too small.",
               "- Same question with a mixed model (random effects for essay, name, wording, "
               "essay x wording and run):", "",
               fe.round(3).to_markdown(), ""]

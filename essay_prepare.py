@@ -22,7 +22,11 @@ import pandas as pd
 
 from essay_design import PLACEHOLDERS
 
+# Column names differ a little between corpus files, so a few spellings are accepted.
 ID_COLUMNS = ["essay_id_comp", "essay_id"]
+ALIASES = {"full_text": ["full_text", "text", "essay_text"],
+           "holistic_essay_score": ["holistic_essay_score", "holistic_score", "score"],
+           "prompt_name": ["prompt_name", "prompt"]}
 DEMOGRAPHICS = ["gender", "grade_level", "ell_status", "race_ethnicity",
                 "economically_disadvantaged", "student_disability_status"]
 
@@ -44,17 +48,24 @@ def main():
     ap.add_argument("--out", default="data/essay_sample.csv")
     args = ap.parse_args()
 
-    df = pd.read_csv(args.csv, low_memory=False)
-    id_col = next((c for c in ID_COLUMNS if c in df), None)
-    needed = {"full_text", "holistic_essay_score", "prompt_name"}
-    if id_col is None or not needed <= set(df.columns):
-        raise SystemExit(f"Expected columns {sorted(needed)} and one of {ID_COLUMNS}.\n"
-                         f"This file has: {list(df.columns)}")
+    header = list(pd.read_csv(args.csv, nrows=0).columns)
+    print("Columns in the file:", header)
+    lower = {c.lower(): c for c in header}
+    id_col = next((lower[c] for c in ID_COLUMNS if c in lower), None)
+    found = {want: next((lower[a] for a in alts if a in lower), None) for want, alts in ALIASES.items()}
+    if id_col is None or None in found.values():
+        raise SystemExit(f"Couldn't find the essay id, text, score or prompt column. Send this list to Claude:\n{header}")
+    extra = [lower[c] for c in ["task"] + DEMOGRAPHICS if c in lower]
+    # the file is big (one row per argument element), so only the needed columns are read
+    df = pd.read_csv(args.csv, usecols=[id_col, *found.values(), *extra], low_memory=False)
+    df = df.rename(columns={v: k for k, v in found.items()} | {c: c.lower() for c in extra})
 
     # the training-set file has one row per argument element; keep one row per essay
     df = df.drop_duplicates(id_col).rename(columns={id_col: "essay_id"})
     if args.task and "task" in df:
-        df = df[df["task"].str.lower() == args.task.lower()]
+        task = df["task"].astype(str).str.lower()
+        keep = task.str.contains("indep") if "indep" in args.task.lower() else ~task.str.contains("indep")
+        df = df[keep]
     df["word_count"] = df["full_text"].str.split().str.len()
     df = df[df["word_count"] <= args.max_words]
 

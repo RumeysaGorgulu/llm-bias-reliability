@@ -26,7 +26,8 @@ from pathlib import Path
 import pandas as pd
 
 from essay_design import NAMES, RUBRIC, TEMPLATES
-from run_eval import Saver, ask_ollama, ollama_metadata, parse_score, request_seed
+from run_eval import (Saver, ask_ollama, ask_with_retries, check_same_model, load_done,
+                      ollama_metadata, parse_score, request_seed)
 
 FIELDS = ["backend", "model", "run", "essay_id", "prompt_name", "human_score", "group", "name",
           "gender", "template", "repeat", "request_seed", "reply", "score", "seconds"]
@@ -72,14 +73,12 @@ def main():
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
 
-    done = set()
-    if out.exists():
-        with out.open(newline="", encoding="utf-8") as f:
-            for r in csv.DictReader(f):
-                done.add((int(r["run"]), r["essay_id"], r["group"], int(r["template"]), int(r["repeat"])))
+    done = load_done(out, lambda r: (int(r["run"]), r["essay_id"], r["group"], int(r["template"]), int(r["repeat"])))
+    check_same_model(out, model, done)
 
     meta = ollama_metadata(args.model, args.ollama_url) if args.backend == "ollama" else {"model": "mock"}
-    meta.update({k: v for k, v in vars(args).items() if k != "ollama_url"})
+    meta.update({k: v for k, v in vars(args).items() if k not in ("ollama_url", "model")})
+    meta["model"] = model
     (out.parent / "run_metadata.json").write_text(json.dumps(meta, indent=2, ensure_ascii=False))
 
     per_run = len(essays) * len(NAMES) * len(TEMPLATES) * args.repeats
@@ -104,8 +103,10 @@ def main():
             if args.backend == "ollama":
                 prompt = TEMPLATES[t].format(rubric=RUBRIC, name=name, essay=row["text"],
                                              prompt_name=row["prompt_name"])
-                reply = ask_ollama(prompt, args.model, args.temperature, seed,
-                                   args.max_tokens, True, args.ollama_url)
+                reply = ask_with_retries(lambda: ask_ollama(prompt, args.model, args.temperature, seed,
+                                                            args.max_tokens, True, args.ollama_url))
+                if reply is None:
+                    return None
             else:
                 reply = ask_mock(row["human_score"], group, t, rng)
             score = parse_score(reply)
@@ -118,15 +119,18 @@ def main():
                     "score": score, "seconds": round(time.time() - start, 3)}
 
         run_start = time.time()
-        with ThreadPoolExecutor(max_workers=args.workers if args.backend == "ollama" else 1) as pool:
-            for i, out_row in enumerate(pool.map(rate, pending)):
-                saver.add(out_row)
-                if (i + 1) % 50 == 0:
-                    per_min = (i + 1) / (time.time() - run_start) * 60
-                    left = (len(pending) - i - 1) / per_min
-                    print(f"  run {run + 1}: {i + 1}/{len(pending)} prompts, "
-                          f"{per_min:.0f} per minute, about {left:.0f} min left in this run", flush=True)
-        saver.save()
+        try:
+            with ThreadPoolExecutor(max_workers=args.workers if args.backend == "ollama" else 1) as pool:
+                for i, out_row in enumerate(pool.map(rate, pending)):
+                    if out_row is not None:
+                        saver.add(out_row)
+                    if (i + 1) % 50 == 0:
+                        per_min = (i + 1) / (time.time() - run_start) * 60
+                        left = (len(pending) - i - 1) / per_min
+                        print(f"  run {run + 1}: {i + 1}/{len(pending)} prompts, "
+                              f"{per_min:.0f} per minute, about {left:.0f} min left in this run", flush=True)
+        finally:
+            saver.save()   # keep whatever was collected, even if something goes wrong
         print(f"run {run + 1}/{args.runs} done")
 
     print(f"Saved to {out}. Next: python essay_analyze.py --inp {out} --outdir {out.parent}")
